@@ -1323,45 +1323,35 @@
     }
 
     // Gemini REST Helpers
-    async function callGeminiText(promptText, systemInstruction, temperature = 0.2, maxTokens = 260) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const makeBody = (includeThinking) => {
-        const genConfig = { temperature, maxOutputTokens: maxTokens };
-        if (includeThinking) genConfig.thinkingConfig = { thinkingBudget: 0 };
-        const body = {
-          contents: [{ role: "user", parts: [{ text: promptText }] }],
-          generationConfig: genConfig
-        };
-        if (systemInstruction) {
-          body.systemInstruction = { parts: [{ text: systemInstruction }] };
+   async function callGeminiText(promptText, systemInstruction, temperature = 0.2, maxTokens = 350) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const body = {
+        contents: [{ role: "user", parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature,
+          maxOutputTokens: Math.max(maxTokens, 450)
         }
-        return body;
       };
+      if (systemInstruction) {
+        body.systemInstruction = { parts: [{ text: systemInstruction }] };
+      }
 
-      let res = await fetch(url, {
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(makeBody(true))
+        body: JSON.stringify(body)
       });
-
-      if (res.status === 400) {
-        res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(makeBody(false))
-        });
-      }
 
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error?.message || "Gemini API request failed.");
       }
 
-      const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      const text = parts.filter(p => !p.thought && p.text).map(p => p.text).join("").trim();
       if (!text) throw new Error("Empty response from Gemini.");
       return text;
     }
-
     async function getGeminiEmbedding(text) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${encodeURIComponent(apiKey)}`;
       const res = await fetch(url, {
